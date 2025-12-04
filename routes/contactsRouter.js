@@ -4,7 +4,8 @@ import {
   getOneContact,
   deleteContact,
   createContact,
-  updateContact,
+  updateContactController,
+  updateFavorite,
 } from "../controllers/contactsControllers.js";
 
 const contactsRouter = express.Router();
@@ -17,6 +18,7 @@ contactsRouter.delete("/:id", deleteContact);
 
 contactsRouter.post("/", createContact);
 
-contactsRouter.put("/:id", updateContact);
+contactsRouter.put("/:id", updateContactController);
 
+contactsRouter.patch("/:contactId/favorite", updateFavorite);
 export default contactsRouter;
