@@ -2,9 +2,9 @@ import { DataTypes } from "sequelize";
 import { sequelize } from "../db/connection.js";
 
 export const User = sequelize.define("user", {
-  password: {
+  passwordHash: {
     type: DataTypes.STRING,
-    allowNull: false,
+    allowNull: true,
   },
   email: {
     type: DataTypes.STRING,
@@ -19,5 +19,9 @@ export const User = sequelize.define("user", {
   token: {
     type: DataTypes.STRING,
     defaultValue: null,
+  },
+  avatarURL: {
+    type: DataTypes.STRING,
+    allowNull: true,
   },
 });

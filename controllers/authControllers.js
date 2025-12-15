@@ -1,11 +1,19 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import gravatar from "gravatar";
+import fs from "fs/promises";
+import path from "path";
+import { fileURLToPath } from "url";
 
 import { User } from "../models/user.js";
 import { registerSchema, loginSchema } from "../schemas/authSchemas.js";
 import HttpError from "../helpers/HttpError.js";
 
 const { JWT_SECRET } = process.env;
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const avatarsDir = path.join(__dirname, "..", "public", "avatars");
 
 export const register = async (req, res, next) => {
   try {
@@ -23,15 +31,23 @@ export const register = async (req, res, next) => {
 
     const hashPassword = await bcrypt.hash(password, 10);
 
-    const newUser = await User.create({
+    const avatarURL = gravatar.url(email, {
+      s: "250",
+      d: "retro",
+      protocol: "https",
+    });
+
+    const user = await User.create({
       email,
-      password: hashPassword,
+      passwordHash: hashPassword,
+      avatarURL,
     });
 
     res.status(201).json({
       user: {
-        email: newUser.email,
-        subscription: newUser.subscription,
+        email: user.email,
+        subscription: user.subscription,
+        avatarURL: user.avatarURL,
       },
     });
   } catch (err) {
@@ -53,7 +69,7 @@ export const login = async (req, res, next) => {
       throw HttpError(401, "Email or password is wrong");
     }
 
-    const isMatch = await bcrypt.compare(password, user.password);
+    const isMatch = await bcrypt.compare(password, user.passwordHash);
     if (!isMatch) {
       throw HttpError(401, "Email or password is wrong");
     }
@@ -68,6 +84,7 @@ export const login = async (req, res, next) => {
       user: {
         email: user.email,
         subscription: user.subscription,
+        avatarURL: user.avatarURL,
       },
     });
   } catch (err) {
@@ -86,8 +103,29 @@ export const logout = async (req, res, next) => {
 
 export const current = async (req, res, next) => {
   try {
-    const { email, subscription } = req.user;
-    res.json({ email, subscription });
+    const { email, subscription, avatarURL } = req.user;
+    res.json({ email, subscription, avatarURL });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateAvatar = async (req, res, next) => {
+  try {
+    const { id } = req.user;
+    const { path: tempPath, originalname } = req.file;
+
+    const ext = path.extname(originalname);
+    const fileName = `${id}${ext}`;
+    const finalPath = path.join(avatarsDir, fileName);
+
+    await fs.rename(tempPath, finalPath);
+
+    const avatarURL = `/avatars/${fileName}`;
+
+    await User.update({ avatarURL }, { where: { id } });
+
+    res.json({ avatarURL });
   } catch (err) {
     next(err);
   }
