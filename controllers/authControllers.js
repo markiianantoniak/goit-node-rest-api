@@ -4,10 +4,11 @@ import gravatar from "gravatar";
 import fs from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
-
 import { User } from "../models/user.js";
 import { registerSchema, loginSchema } from "../schemas/authSchemas.js";
 import HttpError from "../helpers/HttpError.js";
+import { v4 as uuidv4 } from "uuid";
+import { sendEmail } from "../helpers/sendEmail.js";
 
 const { JWT_SECRET } = process.env;
 
@@ -37,11 +38,17 @@ export const register = async (req, res, next) => {
       protocol: "https",
     });
 
+    const verificationToken = uuidv4();
+
     const user = await User.create({
       email,
       passwordHash: hashPassword,
       avatarURL,
+      verify: false,
+      verificationToken,
     });
+
+    await sendEmail(email, verificationToken);
 
     res.status(201).json({
       user: {
@@ -67,6 +74,10 @@ export const login = async (req, res, next) => {
     const user = await User.findOne({ where: { email } });
     if (!user) {
       throw HttpError(401, "Email or password is wrong");
+    }
+
+    if (!user.verify) {
+      throw HttpError(401, "Email is not verified");
     }
 
     const isMatch = await bcrypt.compare(password, user.passwordHash);
@@ -126,6 +137,54 @@ export const updateAvatar = async (req, res, next) => {
     await User.update({ avatarURL }, { where: { id } });
 
     res.json({ avatarURL });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const verifyEmail = async (req, res, next) => {
+  try {
+    const { verificationToken } = req.params;
+
+    const user = await User.findOne({ where: { verificationToken } });
+
+    if (!user) {
+      throw HttpError(404, "User not found");
+    }
+
+    user.verify = true;
+    user.verificationToken = null;
+    await user.save();
+
+    res.status(200).json({ message: "Verification successful" });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const resendVerifyEmail = async (req, res, next) => {
+  try {
+    const { email } = req.body;
+
+    if (!email) {
+      return res.status(400).json({ message: "missing required field email" });
+    }
+
+    const user = await User.findOne({ where: { email } });
+
+    if (!user) {
+      throw HttpError(404, "User not found");
+    }
+
+    if (user.verify) {
+      return res
+        .status(400)
+        .json({ message: "Verification has already been passed" });
+    }
+
+    await sendEmail(email, user.verificationToken);
+
+    res.status(200).json({ message: "Verification email sent" });
   } catch (err) {
     next(err);
   }
